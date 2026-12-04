@@ -48,6 +48,7 @@
   }
   .wheel-wrap { position: relative; width: min(88vw, 420px); }
   canvas#wheel { width: 100%; height: auto; display: block; }
+  #fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
   .pointer {
     position: absolute;
     top: -6px;
@@ -123,6 +124,7 @@
       <div class="wheel-wrap">
         <div class="pointer"></div>
         <canvas id="wheel" width="520" height="520"></canvas>
+        <canvas id="fx" width="520" height="520"></canvas>
         <button class="hub" id="spinBtn">КРУТИТЬ</button>
       </div>
     </div>
@@ -149,6 +151,7 @@
 
   const NAME_STARTS = ['Вели', 'Ново', 'Сан', 'Бель', 'Зари', 'Астра', 'Кор', 'Мон', 'Терра', 'Валь', 'Ост', 'Край'];
   const NAME_ENDS = ['овия', 'ландия', 'стан', 'ния', 'рия', 'вия', 'сария', 'ления', 'дор', 'град', 'ония', 'эстия'];
+  const PEOPLE = ['Пётр I', 'Александр Македонский', 'Чингисхан', 'Наполеон', 'Юрий Гагарин', 'Альберт Эйнштейн', 'Никола Тесла', 'Исаак Ньютон', 'Леонардо да Винчи', 'Александр Суворов', 'Дмитрий Менделеев', 'Илон Маск'];
 
   const IDEOLOGIES = [
     { name: 'Демократия',   subs: ['Либеральная', 'Социал-демократия', 'Консервативная', 'Либертарианская', 'Прогрессивная', 'Народная', 'Зелёная', 'Христианская'] },
@@ -244,6 +247,7 @@
     {
       key: 'Площадь',
       buckets: AREA_BUCKETS,
+      elite: 'top',
       sample: sampleLog,
       format: (v) => fmtInt(v) + ' км²',
       commit: (v) => { state.nums.area = v; return v; },
@@ -251,6 +255,7 @@
     {
       key: 'ВВП',
       buckets: GDP_BUCKETS,
+      elite: 'top',
       sample: sampleLog,
       format: (v) => v >= 1e12
         ? (v / 1e12).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' трлн $'
@@ -260,6 +265,7 @@
     {
       key: 'Уровень жизни',
       buckets: LIFE_BUCKETS,
+      elite: 'top',
       sample: sampleLin,
       format: (v) => v.toFixed(2).replace('.', ','),
       commit: (v) => { state.nums.life = v; return v; },
@@ -267,13 +273,21 @@
     {
       key: 'Популяция',
       buckets: POP_BUCKETS,
+      elite: 'top',
       sample: sampleLog,
       format: (v) => fmtInt(v) + ' чел.',
       commit: (v) => { state.nums.pop = v; return v; },
     },
     {
+      key: 'Выход к морю',
+      options: () => shuffle(['Да 🌊', 'Нет 🏔']),
+      eliteFn: (v) => v.indexOf('Да') === 0,
+      commit: (v) => v,
+    },
+    {
       key: 'Армия',
       buckets: ARMY_BUCKETS,
+      elite: 'top',
       sample: sampleLin,
       format: (v) => {
         const pct = v.toFixed(1).replace('.', ',') + ' %';
@@ -284,11 +298,68 @@
       },
       commit: (v) => { state.nums.armyPct = v; return v; },
     },
+    {
+      key: 'Лучший человек',
+      options: () => shuffle(PEOPLE),
+      commit: (v) => v,
+    },
   ];
 
   const state = { step: 0, rotation: 0, spinning: false, nums: {} };
   let currentOptions = [];
   let currentBuckets = null;
+
+  const fxCanvas = document.getElementById('fx');
+  const fxCtx = fxCanvas.getContext('2d');
+  let fxParticles = [];
+  let fxRunning = false;
+
+  function playFire() {
+    const R = fxCanvas.width / 2;
+    fxParticles = Array.from({ length: 130 }, () => {
+      const ang = Math.random() * 2 * Math.PI;
+      const rad = Math.random() * R * 0.92;
+      return {
+        x: R + Math.cos(ang) * rad,
+        y: R + Math.sin(ang) * rad * 0.92,
+        vx: (Math.random() - 0.5) * 1.4,
+        vy: -(1 + Math.random() * 2.6),
+        life: 45 + Math.random() * 45,
+        size: 3 + Math.random() * 7,
+        hue: 12 + Math.random() * 42,
+      };
+    });
+    if (!fxRunning) {
+      fxRunning = true;
+      requestAnimationFrame(fxFrame);
+    }
+  }
+
+  function fxFrame() {
+    fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+    fxParticles = fxParticles.filter(p => p.life > 0);
+    fxParticles.forEach(p => {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy *= 0.985;
+      p.life -= 1;
+      fxCtx.globalAlpha = Math.max(0, Math.min(1, p.life / 60));
+      fxCtx.beginPath();
+      fxCtx.arc(p.x, p.y, Math.max(0.5, p.size * p.life / 90), 0, 2 * Math.PI);
+      fxCtx.fillStyle = 'hsl(' + p.hue + ', 100%, 55%)';
+      fxCtx.shadowColor = 'hsl(25, 100%, 50%)';
+      fxCtx.shadowBlur = 14;
+      fxCtx.fill();
+    });
+    fxCtx.globalAlpha = 1;
+    fxCtx.shadowBlur = 0;
+    if (fxParticles.length) {
+      requestAnimationFrame(fxFrame);
+    } else {
+      fxRunning = false;
+      fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+    }
+  }
 
   function drawWheel(labels) {
     const R = canvas.width / 2;
@@ -390,6 +461,12 @@
       step.commit(exact);
     } else {
       display = step.commit(currentOptions[index]) || currentOptions[index];
+    }
+    const elite = (step.elite === 'top' && index >= Math.ceil(currentOptions.length * 3 / 4))
+      || (step.eliteFn && step.eliteFn(currentOptions[index]));
+    if (elite) {
+      display = '🔥 ' + display;
+      playFire();
     }
     addRow(step.key, display);
     state.spinning = false;
