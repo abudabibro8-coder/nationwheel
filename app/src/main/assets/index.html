@@ -334,7 +334,11 @@
     }
     const step = STEPS[state.step];
     stepLabel.textContent = `Шаг ${state.step + 1}/${STEPS.length}: ${step.key}`;
-    currentOptions = step.dynamic ? step.dynamic() : step.options();
+    currentOptions = step.dynamic
+      ? step.dynamic()
+      : step.options
+        ? step.options()
+        : step.buckets.map(b => b.label);
     currentBuckets = step.buckets || null;
     drawWheel(currentOptions);
     spinBtn.disabled = false;
