@@ -187,11 +187,11 @@
     return fmtShort(v) + unit;
   };
 
-  const makeLogBuckets = (min, max, unit) => {
+  const makeLogBuckets = (min, max, unit, cells = CELLS) => {
     const out = [];
-    for (let i = 0; i < CELLS; i++) {
-      const a = i === 0 ? min : Math.exp(Math.log(min) + (Math.log(max) - Math.log(min)) * i / CELLS);
-      const b = i + 1 === CELLS ? max : Math.exp(Math.log(min) + (Math.log(max) - Math.log(min)) * (i + 1) / CELLS);
+    for (let i = 0; i < cells; i++) {
+      const a = i === 0 ? min : Math.exp(Math.log(min) + (Math.log(max) - Math.log(min)) * i / cells);
+      const b = i + 1 === cells ? max : Math.exp(Math.log(min) + (Math.log(max) - Math.log(min)) * (i + 1) / cells);
       out.push({ label: human(a) + '–' + human(b, unit), min: a, max: b });
     }
     return out;
@@ -219,10 +219,11 @@
     return out;
   };
 
-  const AREA_BUCKETS = makeLogBuckets(1e4, 2e7, ' км²');
-  const GDP_BUCKETS = makeLogBuckets(1e9, 1.5e13, ' $');
+  const BIG_CELLS = 18;
+  const AREA_BUCKETS = makeLogBuckets(5e2, 3e7, ' км²', BIG_CELLS);
+  const GDP_BUCKETS = makeLogBuckets(1e8, 5e13, ' $', BIG_CELLS);
   const LIFE_BUCKETS = makeLinBuckets(0.05, 1, '');
-  const POP_BUCKETS = makeLogBuckets(1e4, 1.5e9, '');
+  const POP_BUCKETS = makeLogBuckets(1e3, 3e9, '', BIG_CELLS);
   const ARMY_BUCKETS = makePctBuckets(0.5, 10);
 
   const STEPS = [
@@ -259,7 +260,9 @@
       sample: sampleLog,
       format: (v) => v >= 1e12
         ? (v / 1e12).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' трлн $'
-        : (v / 1e9).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' млрд $',
+        : v >= 1e9
+          ? (v / 1e9).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' млрд $'
+          : (v / 1e6).toLocaleString('ru-RU', { maximumFractionDigits: 0 }) + ' млн $',
       commit: (v) => { state.nums.gdp = v; return v; },
     },
     {
